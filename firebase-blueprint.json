@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Role-based access control record for JANNOR Owner, Admin, and Cashier accounts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "admin", "cashier"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Digital menu category for customer catalog and POS tabs.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Single food or beverage offering managed in Admin and displayed on storefront and POS.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "price": { "type": "number" },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "available": { "type": "boolean" },
+        "isSignature": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryId", "categoryName", "price", "description", "imageUrl", "available", "isSignature", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "CafeTable": {
+      "title": "CafeTable",
+      "description": "Physical café table with occupancy status and QR ordering code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "area": { "type": "string", "maxLength": 60 },
+        "capacity": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "occupied"] },
+        "activeOrderId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "label", "area", "capacity", "status", "activeOrderId", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Full customer online order or POS cashier transaction including PII and line items.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "source": { "type": "string", "enum": ["online", "pos"] },
+        "orderType": { "type": "string", "enum": ["dine_in", "take_away", "delivery"] },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "preparing", "ready", "completed", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "paid", "refunded"] },
+        "paymentMethod": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "tableId": { "type": "string", "maxLength": 128 },
+        "tableLabel": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "cashierName": { "type": "string", "maxLength": 100 },
+        "cashierUid": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array", "description": "Bounded list of up to 30 order line items." },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "tax": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "total": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "changeAmount": { "type": "number" },
+        "cancelReason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "source",
+        "orderType",
+        "status",
+        "paymentStatus",
+        "paymentMethod",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "tableId",
+        "tableLabel",
+        "notes",
+        "cashierName",
+        "cashierUid",
+        "items",
+        "subtotal",
+        "discount",
+        "tax",
+        "deliveryFee",
+        "total",
+        "amountPaid",
+        "changeAmount",
+        "cancelReason",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderStatusMirror": {
+      "title": "OrderStatusMirror",
+      "description": "Non-PII public status tracker mirror readable only by direct document ID.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "orderType": { "type": "string", "enum": ["dine_in", "take_away", "delivery"] },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "preparing", "ready", "completed", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "paid", "refunded"] },
+        "tableLabel": { "type": "string", "maxLength": 60 },
+        "itemCount": { "type": "number" },
+        "total": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "orderType", "status", "paymentStatus", "tableLabel", "itemCount", "total", "createdAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Editorial gallery photograph managed in Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "caption": { "type": "string", "maxLength": 240 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "caption", "imageUrl", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Brand settings, contact info, hours, payment methods, and tax configuration.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "storyTitle": { "type": "string", "maxLength": 120 },
+        "storySubtitle": { "type": "string", "maxLength": 180 },
+        "storyBody": { "type": "string", "maxLength": 800 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "instagram": { "type": "string", "maxLength": 100 },
+        "openingHours": { "type": "string", "maxLength": 160 },
+        "deliveryEnabled": { "type": "boolean" },
+        "deliveryFee": { "type": "number" },
+        "taxPercent": { "type": "number" },
+        "discountEnabled": { "type": "boolean" },
+        "enabledPayments": { "type": "array", "description": "Bounded list of up to 10 enabled payment method names." },
+        "receiptFooter": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName",
+        "tagline",
+        "logoUrl",
+        "heroImageUrl",
+        "storyTitle",
+        "storySubtitle",
+        "storyBody",
+        "address",
+        "phone",
+        "whatsapp",
+        "email",
+        "instagram",
+        "openingHours",
+        "deliveryEnabled",
+        "deliveryFee",
+        "taxPercent",
+        "discountEnabled",
+        "enabledPayments",
+        "receiptFooter",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/roles/{uid}": {
+      "schema": { "$ref": "#/entities/StaffRole" },
+      "description": "RBAC role documents for Owner, Admin, and Cashier users."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Menu categories visible on customer menu and POS."
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Menu catalog items managed by Admin/Owner."
+    },
+    "/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/CafeTable" },
+      "description": "Café dining tables with status and QR code references."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer online orders and POS cashier transactions (PII isolated to staff)."
+    },
+    "/orderStatus/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderStatusMirror" },
+      "description": "Non-PII public order tracking mirror accessible only by direct document ID."
+    },
+    "/gallery/{galleryId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Editorial gallery photographs managed by Admin/Owner."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Singleton site settings document at /settings/site."
+    }
+  }
+}

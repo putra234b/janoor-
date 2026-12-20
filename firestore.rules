@@ -1,0 +1,447 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email == 'apcreative1503@gmail.com';
+    }
+
+    function hasRoleDoc() {
+      return isVerified() && exists(/databases/$(database)/documents/roles/$(request.auth.uid));
+    }
+
+    function getRoleData() {
+      return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data;
+    }
+
+    function isOwner() {
+      return isBootstrappedOwner() || (hasRoleDoc() && getRoleData().active == true && getRoleData().role == 'owner');
+    }
+
+    function isAdmin() {
+      return isOwner() || (hasRoleDoc() && getRoleData().active == true && getRoleData().role == 'admin');
+    }
+
+    function isStaff() {
+      return isAdmin() || (hasRoleDoc() && getRoleData().active == true && getRoleData().role == 'cashier');
+    }
+
+    function isShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (called on BOTH create and update)
+    // -------------------------------------------------------------------------
+    function isValidRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isShortString(data.email, 3, 160)
+        && isShortString(data.displayName, 1, 100)
+        && data.role in ['owner', 'admin', 'cashier']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && isShortString(data.name, 1, 60)
+        && isShortString(data.slug, 1, 60) && data.slug.matches('^[a-z0-9\\-]+$')
+        && isNonNegNumber(data.sortOrder, 9999)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'categoryId', 'categoryName', 'price', 'description', 'imageUrl', 'available', 'isSignature', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'categoryId', 'categoryName', 'price', 'description', 'imageUrl', 'available', 'isSignature', 'sortOrder', 'createdAt', 'updatedAt'])
+        && isShortString(data.name, 1, 100)
+        && isValidId(data.categoryId)
+        && isShortString(data.categoryName, 1, 60)
+        && isNonNegNumber(data.price, 100000000)
+        && isShortString(data.description, 0, 600)
+        && isShortString(data.imageUrl, 0, 500)
+        && data.available is bool
+        && data.isSignature is bool
+        && isNonNegNumber(data.sortOrder, 9999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTable(data) {
+      return data.keys().hasAll(['code', 'label', 'area', 'capacity', 'status', 'activeOrderId', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'label', 'area', 'capacity', 'status', 'activeOrderId', 'updatedAt'])
+        && isShortString(data.code, 1, 20) && data.code.matches('^[A-Z0-9\\-]+$')
+        && isShortString(data.label, 1, 60)
+        && isShortString(data.area, 0, 60)
+        && isNonNegNumber(data.capacity, 100)
+        && data.status in ['available', 'occupied']
+        && isShortString(data.activeOrderId, 0, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItemFirst(item) {
+      return item is map
+        && item.keys().hasAll(['menuItemId', 'name', 'price', 'quantity', 'note'])
+        && item.keys().hasOnly(['menuItemId', 'name', 'price', 'quantity', 'note'])
+        && isShortString(item.menuItemId, 1, 128)
+        && isShortString(item.name, 1, 100)
+        && isNonNegNumber(item.price, 100000000)
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 99
+        && isShortString(item.note, 0, 200);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'source', 'orderType', 'status', 'paymentStatus', 'paymentMethod',
+          'customerName', 'customerPhone', 'deliveryAddress', 'tableId', 'tableLabel',
+          'notes', 'cashierName', 'cashierUid', 'items', 'subtotal', 'discount',
+          'tax', 'deliveryFee', 'total', 'amountPaid', 'changeAmount', 'cancelReason',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber', 'source', 'orderType', 'status', 'paymentStatus', 'paymentMethod',
+          'customerName', 'customerPhone', 'deliveryAddress', 'tableId', 'tableLabel',
+          'notes', 'cashierName', 'cashierUid', 'items', 'subtotal', 'discount',
+          'tax', 'deliveryFee', 'total', 'amountPaid', 'changeAmount', 'cancelReason',
+          'createdAt', 'updatedAt'
+        ])
+        && isShortString(data.orderNumber, 4, 32) && data.orderNumber.matches('^[A-Z0-9\\-]+$')
+        && data.source in ['online', 'pos']
+        && data.orderType in ['dine_in', 'take_away', 'delivery']
+        && data.status in ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled']
+        && data.paymentStatus in ['unpaid', 'paid', 'refunded']
+        && isShortString(data.paymentMethod, 1, 40)
+        && isShortString(data.customerName, 1, 100)
+        && isShortString(data.customerPhone, 0, 32)
+        && isShortString(data.deliveryAddress, 0, 300)
+        && isShortString(data.tableId, 0, 128)
+        && isShortString(data.tableLabel, 0, 60)
+        && isShortString(data.notes, 0, 400)
+        && isShortString(data.cashierName, 0, 100)
+        && isShortString(data.cashierUid, 0, 128)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && isValidOrderItemFirst(data.items[0])
+        && isNonNegNumber(data.subtotal, 500000000)
+        && isNonNegNumber(data.discount, 500000000)
+        && isNonNegNumber(data.tax, 500000000)
+        && isNonNegNumber(data.deliveryFee, 500000000)
+        && isNonNegNumber(data.total, 500000000)
+        && isNonNegNumber(data.amountPaid, 500000000)
+        && isNonNegNumber(data.changeAmount, 500000000)
+        && isShortString(data.cancelReason, 0, 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatusMirror(data) {
+      return data.keys().hasAll(['orderNumber', 'orderType', 'status', 'paymentStatus', 'tableLabel', 'itemCount', 'total', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderNumber', 'orderType', 'status', 'paymentStatus', 'tableLabel', 'itemCount', 'total', 'createdAt', 'updatedAt'])
+        && isShortString(data.orderNumber, 4, 32) && data.orderNumber.matches('^[A-Z0-9\\-]+$')
+        && data.orderType in ['dine_in', 'take_away', 'delivery']
+        && data.status in ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled']
+        && data.paymentStatus in ['unpaid', 'paid', 'refunded']
+        && isShortString(data.tableLabel, 0, 60)
+        && isNonNegNumber(data.itemCount, 999)
+        && isNonNegNumber(data.total, 500000000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll(['title', 'caption', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'caption', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && isShortString(data.title, 1, 100)
+        && isShortString(data.caption, 0, 240)
+        && isShortString(data.imageUrl, 1, 500)
+        && isNonNegNumber(data.sortOrder, 9999)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'brandName', 'tagline', 'logoUrl', 'heroImageUrl', 'storyTitle',
+          'storySubtitle', 'storyBody', 'address', 'phone', 'whatsapp',
+          'email', 'instagram', 'openingHours', 'deliveryEnabled', 'deliveryFee',
+          'taxPercent', 'discountEnabled', 'enabledPayments', 'receiptFooter', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'brandName', 'tagline', 'logoUrl', 'heroImageUrl', 'storyTitle',
+          'storySubtitle', 'storyBody', 'address', 'phone', 'whatsapp',
+          'email', 'instagram', 'openingHours', 'deliveryEnabled', 'deliveryFee',
+          'taxPercent', 'discountEnabled', 'enabledPayments', 'receiptFooter', 'updatedAt'
+        ])
+        && isShortString(data.brandName, 1, 60)
+        && isShortString(data.tagline, 0, 160)
+        && isShortString(data.logoUrl, 0, 500)
+        && isShortString(data.heroImageUrl, 0, 500)
+        && isShortString(data.storyTitle, 0, 120)
+        && isShortString(data.storySubtitle, 0, 180)
+        && isShortString(data.storyBody, 0, 800)
+        && isShortString(data.address, 0, 240)
+        && isShortString(data.phone, 0, 40)
+        && isShortString(data.whatsapp, 0, 40)
+        && isShortString(data.email, 0, 160)
+        && isShortString(data.instagram, 0, 100)
+        && isShortString(data.openingHours, 0, 160)
+        && data.deliveryEnabled is bool
+        && isNonNegNumber(data.deliveryFee, 1000000)
+        && isNonNegNumber(data.taxPercent, 50)
+        && data.discountEnabled is bool
+        && data.enabledPayments is list && data.enabledPayments.size() >= 1 && data.enabledPayments.size() <= 10
+        && data.enabledPayments[0] is string
+        && isShortString(data.receiptFooter, 0, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /roles/{uid} — PII/RBAC protected
+    // -------------------------------------------------------------------------
+    match /roles/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create: if isValidId(uid)
+        && isValidRole(incoming())
+        && isOwner()
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isValidRole(incoming())
+        && isOwner()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'active', 'updatedAt']);
+      allow delete: if isValidId(uid) && isOwner() && uid != request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // /categories/{categoryId} — Public menu read, Admin/Owner write
+    // -------------------------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().active == true || isStaff());
+      allow list: if resource.data.active == true || isStaff();
+      allow create: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /menuItems/{itemId} — Public menu read, Admin/Owner write
+    // -------------------------------------------------------------------------
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().available == true || isStaff());
+      allow list: if resource.data.available == true || isStaff();
+      allow create: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'categoryId', 'categoryName', 'price', 'description',
+          'imageUrl', 'available', 'isSignature', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /tables/{tableId} — Public read for QR detection, Staff occupancy update
+    // -------------------------------------------------------------------------
+    match /tables/{tableId} {
+      allow get: if isValidId(tableId);
+      allow list: if resource.data.status in ['available', 'occupied'];
+      allow create: if isValidId(tableId)
+        && isValidTable(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tableId)
+        && isValidTable(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'label', 'area', 'capacity', 'status', 'activeOrderId', 'updatedAt'])) ||
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeOrderId', 'updatedAt']))
+        );
+      allow delete: if isValidId(tableId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /orders/{orderId} — Guest online create (no PII read), Staff full ops
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/orderStatus/$(orderId))
+        && (
+          // Guest online order (strictly pending & unpaid)
+          (
+            incoming().source == 'online'
+            && incoming().status == 'pending'
+            && incoming().paymentStatus == 'unpaid'
+            && incoming().cashierUid == ''
+            && incoming().discount == 0
+          ) ||
+          // POS cashier/admin/owner transaction
+          (
+            isStaff()
+            && incoming().source == 'pos'
+            && incoming().cashierUid == request.auth.uid
+            && incoming().status in ['pending', 'confirmed', 'preparing', 'ready', 'completed']
+          )
+        );
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().source == existing().source
+        && incoming().updatedAt == request.time
+        && (
+          // Owner/Admin override (can cancel/refund/adjust status & payment)
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentStatus', 'paymentMethod', 'amountPaid',
+              'changeAmount', 'cancelReason', 'updatedAt', 'cashierName', 'cashierUid'
+            ])
+          ) ||
+          // Cashier: progress non-terminal orders & record payment, CANNOT cancel paid orders
+          (
+            isStaff()
+            && !(existing().status in ['completed', 'cancelled'])
+            && incoming().status in ['pending', 'confirmed', 'preparing', 'ready', 'completed']
+            && incoming().paymentStatus in ['unpaid', 'paid']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentStatus', 'paymentMethod', 'amountPaid',
+              'changeAmount', 'updatedAt', 'cashierName', 'cashierUid'
+            ])
+          )
+        );
+      allow delete: if isValidId(orderId) && isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // /orderStatus/{orderId} — Non-PII public single-doc get ONLY (no list!)
+    // -------------------------------------------------------------------------
+    match /orderStatus/{orderId} {
+      allow get: if isValidId(orderId);
+      allow list: if isStaff();
+      allow create: if isValidId(orderId)
+        && isValidOrderStatusMirror(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+        && (
+          (incoming().status == 'pending' && incoming().paymentStatus == 'unpaid') ||
+          isStaff()
+        );
+      allow update: if isValidId(orderId)
+        && isValidOrderStatusMirror(incoming())
+        && isStaff()
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']);
+      allow delete: if isValidId(orderId) && isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // /gallery/{galleryId} — Public read, Admin/Owner write
+    // -------------------------------------------------------------------------
+    match /gallery/{galleryId} {
+      allow get: if isValidId(galleryId) && (existing().active == true || isStaff());
+      allow list: if resource.data.active == true || isStaff();
+      allow create: if isValidId(galleryId)
+        && isValidGalleryItem(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(galleryId)
+        && isValidGalleryItem(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'imageUrl', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isValidId(galleryId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /settings/{settingId} — Public read of singleton 'site', Admin/Owner write
+    // -------------------------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if settingId == 'site';
+      allow list: if false;
+      allow create: if settingId == 'site'
+        && isValidSettings(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time;
+      allow update: if settingId == 'site'
+        && isValidSettings(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'tagline', 'logoUrl', 'heroImageUrl', 'storyTitle',
+          'storySubtitle', 'storyBody', 'address', 'phone', 'whatsapp',
+          'email', 'instagram', 'openingHours', 'deliveryEnabled', 'deliveryFee',
+          'taxPercent', 'discountEnabled', 'enabledPayments', 'receiptFooter', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

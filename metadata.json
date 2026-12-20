@@ -1,0 +1,6 @@
+{
+  "name": "JANNOR — Digital Café Experience & POS",
+  "description": "Modern editorial specialty café platform combining an interactive online ordering storefront with a real-time Admin Dashboard and Cashier POS system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
